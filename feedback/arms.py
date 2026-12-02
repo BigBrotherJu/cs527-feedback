@@ -251,9 +251,11 @@ class ArmPolicy(Policy):
             if m.get("role") == "assistant":
                 texts.append(str(m.get("content") or ""))
                 for call in m.get("tool_calls") or []:
+                    # A model may send any JSON as arguments (a list, a
+                    # null command): fall back to the call as text.
                     try:
                         arguments = json.loads(call["function"]["arguments"])
-                        texts.append(arguments.get("command", ""))
+                        texts.append(str(arguments["command"] or ""))
                     except (KeyError, TypeError, ValueError):
                         texts.append(str(call))
 
