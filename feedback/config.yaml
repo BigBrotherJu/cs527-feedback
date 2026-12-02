@@ -6,6 +6,7 @@
 #   {{task}}        the task's TASK.md, then the arm's Tools section
 #                   (run_arm.py)
 #   {{step_limit}}  agent.step_limit
+#   {{cwd}}         the FlashInfer repository, where every command starts
 
 agent:
   system_template: |
@@ -19,19 +20,19 @@ agent:
 
     ## How to work
 
-    Each command runs in a new bash shell in /workspace/flashinfer; nothing
-    (directory, variables) carries over between commands.
+    Each command runs in a new bash shell in {{cwd}}; nothing (directory,
+    variables) carries over between commands.
 
     A loop that works well:
 
     1. Read the hotspot, how it is dispatched, and the tests that cover it.
-    2. Use the tools above to check correctness and, where they allow, to
-       measure.
+    2. Use the tools above to see where you start: check correctness and, if
+       you have the tools for it, measure performance.
     3. Change the code, and use the tools only when necessary. Every tool
        call first rebuilds what changed, and a rebuild of the kernel can take
        minutes.
-    4. Run `run_tests`, check the result, keep what helps and revert what does
-       not (`git diff`, `git checkout -- FILE`).
+    4. Check correctness and, if you can, performance again, keep what helps
+       and revert what does not (`git diff`, `git checkout -- FILE`).
     5. Submit when you are done.
 
     Things to know:

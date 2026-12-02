@@ -13,6 +13,7 @@ Exceptions to the line length:
 - Data files (`shapes.json`, `hidden_shapes.json`) keep one shape per line.
 - Upstream diffs (`ref.patch`) are kept as they are.
 - The config overlay (`feedback/config.yaml`) keeps its templates' exact content, even where a line is longer.
+- The tools' prompt lines (`docs` in `tools_prompt`, `feedback/arms.py`) are written as they appear in the prompt, one source line per prompt line, even where a line is longer.
 
 To check:
 

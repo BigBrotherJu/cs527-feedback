@@ -8,8 +8,8 @@ with the arm's dispatcher policy (arms.py), the arm's tools on the agent's
 PATH, this experiment's templates (config.yaml) and the arm's Tools section.
 meta.json gets the arm as its label, plus the arm, the profiling check and
 this repository's commit, and from ArmPolicy.metadata the ncu-summary
-summarizer's token usage and any mention of profilers or GPU timing APIs in
-the agent's commands or final patch.
+summarizer's token usage and cost, and any mention of profilers or GPU timing
+APIs in the agent's commands or final patch.
 """
 
 import argparse
@@ -24,9 +24,6 @@ from benchmark.agent_env.workspace import git_commit
 from feedback.arms import (ARMS, FEEDBACK, SUMMARY_PROMPT, ArmPolicy,
                            tool_scripts, tools_prompt)
 
-# The NVIDIA driver's parameters, on a host with a GPU.
-NVIDIA_PARAMS = "/proc/driver/nvidia/params"
-
 
 def require_profiling_admin_only(host):
     """Exit unless <host>'s driver restricts GPU performance counters to
@@ -40,8 +37,9 @@ def require_profiling_admin_only(host):
         sudo update-initramfs -u
         sudo reboot
     """
+    params = "/proc/driver/nvidia/params"  # the NVIDIA driver's parameters
     value = None
-    for line in host.read(NVIDIA_PARAMS).splitlines():
+    for line in host.read(params).splitlines():
         if line.startswith("RmProfilingAdminOnly:"):
             value = line.split(":", 1)[1].strip()
     if value != "1":
@@ -60,8 +58,6 @@ def main():
                          "config.yaml and this experiment's, as mini's -c: "
                          "a yaml file or key=value; repeatable. The "
                          "ncu-summary summarizer uses the same model")
-    ap.add_argument("--max-jobs", type=int,
-                    help="parallel compile jobs for this agent's builds")
     ap.add_argument("--profiling-check",
                     action=argparse.BooleanOptionalAction, default=True,
                     help="refuse to run unless the host restricts "
@@ -90,6 +86,9 @@ def main():
         usage = {k: getattr(resp.usage, k, None)
                  for k in ("prompt_tokens", "completion_tokens",
                            "total_tokens")}
+        # In dollars, as mini-swe-agent computes the agent's cost.
+        usage["cost"] = litellm.cost_calculator.completion_cost(
+            resp, model=model["model_name"])
         return resp.choices[0].message.content, usage
 
     out = a.out_dir.resolve()
@@ -98,12 +97,12 @@ def main():
     for name, script in tool_scripts(a.arm).items():
         (tools / name).write_text(script)
         (tools / name).chmod(0o755)
+
     policy = ArmPolicy(a.arm, task, summarize)
     task_text = task.prompt + tools_prompt(a.arm, task.config.profile.shape)
     meta = run_agent(
         task, gpu, out, config, label=a.arm, policy=policy,
-        task_text=task_text, bins=[tools], max_jobs=a.max_jobs,
-        keep_work=a.keep_work,
+        task_text=task_text, bins=[tools], keep_work=a.keep_work,
         meta_extra={"arm": a.arm, "profiling_check": a.profiling_check,
                     "feedback_version": git_commit(FEEDBACK.parent)})
     print(json.dumps(meta, indent=1, default=str))
