@@ -233,12 +233,15 @@ class ArmPolicy(Policy):
     def _watch_terms(out):
         """Counts of the watched terms in the agent's text and commands,
         unescaped (scanning their JSON would match e.g. "\\nsys.argv" as nsys),
-        and in the final patch."""
+        and in the final patch; and in how many step snapshots each appears,
+        so a term the agent added and removed again still shows."""
         # Ways around the arm's feedback: profilers, and hand-written GPU
-        # timing.
+        # timing (CUDA events, Python clocks, timing helpers).
         watched = re.compile(r"\b(ncu|nsys|nvprof|torch\.profiler|cupti|"
                              r"perf_counter|elapsed_time|cuda\.Event|"
-                             r"cudaEventElapsedTime|clock64|globaltimer)\b")
+                             r"cudaEventElapsedTime|clock64|globaltimer|"
+                             r"time\.time|time\.monotonic|bench_gpu_time|"
+                             r"do_bench|benchmark\.Timer)\b")
         texts = []
         trajectory = out / "trajectory.json"
         messages = (json.loads(trajectory.read_text()).get("messages", [])
@@ -262,6 +265,10 @@ class ArmPolicy(Policy):
             for term in watched.findall(text):
                 watch.setdefault(where, {}).setdefault(term, 0)
                 watch[where][term] += 1
+        for step in sorted((out / "steps").glob("*.patch")):
+            for term in set(watched.findall(step.read_text())):
+                watch.setdefault("step_patches", {}).setdefault(term, 0)
+                watch["step_patches"][term] += 1
         return watch
 
     def output(self, job, output, returncode):
