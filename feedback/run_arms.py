@@ -16,6 +16,7 @@ benchmark.evaluation.runs, which groups them by arm.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -58,7 +59,13 @@ def main():
         for arm in a.arms:
             name = f"{arm}-{k}"
             out = out_dir / name
-            if (out / "meta.json").exists():
+            meta = out / "meta.json"
+            error = (json.loads(meta.read_text()).get("error")
+                     if meta.exists() else None)
+            if error:
+                print(f"== {name}: failed earlier ({error}); delete {out} "
+                      "to rerun it", file=sys.stderr)
+            elif meta.exists():
                 print(f"== {name}: done earlier, skipping", flush=True)
             elif out.exists():
                 print(f"== {name}: {out} exists without meta.json "
@@ -67,6 +74,7 @@ def main():
                 todo.append((name, arm, out))
 
     started = threading.Lock()  # one start at a time, --stagger apart
+    failed = []  # runs that exited non-zero
 
     def run(name, arm, out):
         with started:
@@ -78,12 +86,17 @@ def main():
                     cwd=FEEDBACK.parent, stdout=log,
                     stderr=subprocess.STDOUT)
             time.sleep(a.stagger)
-        print(f"== {name}: done (exit {p.wait()})", flush=True)
+        returncode = p.wait()
+        print(f"== {name}: done (exit {returncode})", flush=True)
+        if returncode:
+            failed.append(name)
 
     # At most parallel runs at once; result() re-raises a thread's error.
     with ThreadPoolExecutor(max_workers=parallel) as pool:
         for future in [pool.submit(run, *job) for job in todo]:
             future.result()
+    if failed:
+        sys.exit(f"failed: {', '.join(sorted(failed))} (see their logs)")
 
 
 if __name__ == "__main__":
