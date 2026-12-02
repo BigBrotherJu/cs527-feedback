@@ -190,8 +190,8 @@ class ArmPolicy(Policy):
                               f"(options: {allowed})")
             if not has_value:
                 value = next(rest, None)
-                if value is None:
-                    raise Refused(f"profile: {name} needs a value")
+            if not value:  # missing, or empty as in --shape=
+                raise Refused(f"profile: {name} needs a value")
             (bench if name in bench_options else ncu).extend([name, value])
 
         given = dict(zip(bench[::2], bench[1::2]))
@@ -275,6 +275,8 @@ class ArmPolicy(Policy):
         # a summary of it would hide the error and cost a model call.
         if tool == "profile" and self.mode == "summary" and returncode == 0:
             summary, usage = self.summarize(output)
-            self.summary_usage.append(usage)
+            self.summary_usage.append(usage)  # paid for even if empty
+            if not summary:
+                raise ValueError("the summarizer returned no text")
             return summary
         return output
